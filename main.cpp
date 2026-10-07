@@ -9,6 +9,8 @@
 
 #include <vec.h>
 #include <mat.h>
+#include <string.h>
+#include "PortfolioCapture.h"
 
 
 typedef struct MyPoint {
@@ -400,6 +402,32 @@ void idle()
 }
 
 
+float captureSec = 12.0f;
+
+// 포트폴리오 데모 영상 촬영: 카메라가 bunny 주위를 한 바퀴 돌며 렌더링
+int runCapture(const char* outPath)
+{
+	const int W = 1920, H = 1080, FPS = 60;
+	const float orbitSec = captureSec;
+	const int frames = (int)(orbitSec * FPS);
+
+	OfflineCapture cap;
+	if (!cap.begin(outPath, W, H, 2, FPS))
+		return 1;
+
+	g_aspect = W / float(H);
+	objectFlag = 3;		// bunny
+	pitch = 0.15f;
+
+	for (int i = 0; i < frames; i++) {
+		yaw = 2.0f * 3.141592f * i / frames;
+		cap.bind();
+		display();
+		cap.write();
+	}
+	return cap.end();
+}
+
 int main(int argc, char ** argv)
 {
 	printf("SIMPLE SPHERICAL MAP VIEWER\n");
@@ -419,7 +447,26 @@ int main(int argc, char ** argv)
 	printf("----------------------------------------------------------------\n");
 	printf("\n");
 
-	while (1) {
+	// 촬영 모드: main.exe --capture out.mp4 --group ny
+	const char* capturePath = NULL;
+	const char* group = NULL;
+	for (int i = 1; i + 1 < argc; i++) {
+		if (strcmp(argv[i], "--capture") == 0) capturePath = argv[++i];
+		else if (strcmp(argv[i], "--group") == 0) group = argv[++i];
+		else if (strcmp(argv[i], "--fresnel") == 0) fresnelPower = (float)atof(argv[++i]);
+		else if (strcmp(argv[i], "--diffusemap") == 0) useDiffuseMap = atoi(argv[++i]) != 0;
+		else if (strcmp(argv[i], "--seconds") == 0) captureSec = (float)atof(argv[++i]);
+	}
+	if (group) {
+		sphere_tga = std::string(group) + "_spheremap.tga";
+		diffuse_tga = std::string(group) + "_diffusemap.tga";
+		if (!fileExists(sphere_tga.c_str()) || !fileExists(diffuse_tga.c_str())) {
+			printf("Image group not found: %s\n", group);
+			return 1;
+		}
+	}
+
+	while (!group) {
 		printf("Input Image Group Name(ex: class1 / class2 / ny / ice etc.): ");
 		std::string u;
 		std::cin >> u;
@@ -448,6 +495,10 @@ int main(int argc, char ** argv)
 
 	
 	myInit();
+
+	if (capturePath)
+		return runCapture(capturePath);
+
 	glutDisplayFunc(display);
 	glutKeyboardFunc(keyboard);
 	glutMotionFunc(mouseMove); // 마우스 이동 콜백
